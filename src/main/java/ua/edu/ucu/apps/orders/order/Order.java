@@ -1,61 +1,110 @@
 package ua.edu.ucu.apps.orders.order;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicLong;
 import ua.edu.ucu.apps.orders.delivery.Delivery;
 import ua.edu.ucu.apps.orders.payment.Payment;
 
 /**
  * Context for two strategies (payment, delivery) and the subject for observers.
- * TODO: implement. See the class diagram in the README and OrderTest.
+ * The order does not know which payment or delivery it uses, nor who listens to it.
  */
 public class Order {
+    private static final AtomicLong NEXT_ID = new AtomicLong(1);
+
+    private final long id = NEXT_ID.getAndIncrement();
+    private final List<Item> items = new ArrayList<>();
+    private final List<OrderObserver> observers = new ArrayList<>();
+    private Payment payment;
+    private Delivery delivery;
+    private OrderStatus status = OrderStatus.NEW;
+    private String trackingNote;
 
     public long getId() {
-        throw new UnsupportedOperationException("TODO");
+        return id;
     }
 
     public void addItem(Item item) {
-        throw new UnsupportedOperationException("TODO");
+        if (item == null) {
+            throw new IllegalArgumentException("item must not be null");
+        }
+        items.add(item);
     }
 
     public void removeItem(Item item) {
-        throw new UnsupportedOperationException("TODO");
+        items.remove(item);
     }
 
     public List<Item> getItems() {
-        throw new UnsupportedOperationException("TODO");
+        return List.copyOf(items);
     }
 
     public void setPaymentStrategy(Payment payment) {
-        throw new UnsupportedOperationException("TODO");
+        if (payment == null) {
+            throw new IllegalArgumentException("payment must not be null");
+        }
+        this.payment = payment;
     }
 
     public void setDeliveryStrategy(Delivery delivery) {
-        throw new UnsupportedOperationException("TODO");
+        if (delivery == null) {
+            throw new IllegalArgumentException("delivery must not be null");
+        }
+        this.delivery = delivery;
     }
 
     public double calculateTotalPrice() {
-        throw new UnsupportedOperationException("TODO");
+        double total = 0;
+        for (Item item : items) {
+            total += item.price();
+        }
+        return total;
     }
 
     public OrderStatus getStatus() {
-        throw new UnsupportedOperationException("TODO");
+        return status;
     }
 
     public String getTrackingNote() {
-        throw new UnsupportedOperationException("TODO");
+        return trackingNote;
     }
 
     public void subscribe(OrderObserver observer) {
-        throw new UnsupportedOperationException("TODO");
+        if (observer == null) {
+            throw new IllegalArgumentException("observer must not be null");
+        }
+        if (!observers.contains(observer)) {
+            observers.add(observer);
+        }
     }
 
     public void unsubscribe(OrderObserver observer) {
-        throw new UnsupportedOperationException("TODO");
+        observers.remove(observer);
+    }
+
+    private void changeStatus(OrderStatus newStatus) {
+        status = newStatus;
+        for (OrderObserver observer : List.copyOf(observers)) {
+            observer.update(this, newStatus);
+        }
     }
 
     /** Pays, then delivers, notifying observers of each status. Returns false if the payment is declined. */
     public boolean processOrder() {
-        throw new UnsupportedOperationException("TODO");
+        if (payment == null || delivery == null) {
+            throw new IllegalStateException("set both the payment and the delivery strategy first");
+        }
+        if (items.isEmpty()) {
+            throw new IllegalStateException("the order has no items");
+        }
+        if (!payment.pay(calculateTotalPrice())) {
+            changeStatus(OrderStatus.PAYMENT_FAILED);
+            return false;
+        }
+        changeStatus(OrderStatus.PAID);
+        trackingNote = delivery.deliver(getItems());
+        changeStatus(OrderStatus.SHIPPED);
+        return true;
     }
 }
